@@ -164,8 +164,11 @@ contract Restaking is Initializable, AccessControlUpgradeable, ReentrancyGuardUp
     /**
      * @dev Permanently disables restaking for the pod.
      * After this call the pod can no longer stake, verify withdrawal credentials or complete checkpoints.
-     * The pod owner must have no remaining EigenLayer deposit shares, and all queued beacon chain ETH
-     * withdrawals must be past the withdrawal delay, otherwise EigenLayer reverts the call.
+     * The pod owner must have zero EigenLayer deposit shares. Non-legacy queued beacon chain ETH
+     * withdrawals must contain no other strategies and be past the withdrawal delay, otherwise EigenLayer reverts.
+     * Pre-slashing-upgrade (legacy) withdrawals are not checked or cleared and cannot be completed afterwards;
+     * recover their ETH through withdrawDisabledPodETH.
+     * Safety relies on beacon chain ETH slashing being paused in the AllocationManager.
      * @param podId the pod id
      */
     function disablePod(uint256 podId) external onlyRole(OPERATOR_ROLE) {
