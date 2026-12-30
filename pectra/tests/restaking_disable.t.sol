@@ -82,27 +82,38 @@ contract RestakingDisableTest is Test {
         vm.deal(restaking.getPod(0), 10 ether);
     }
 
-    function test_disablePod() public {
+    function test_disablePods() public {
         address pod = restaking.getPod(0);
 
-        vm.prank(operator);
-        restaking.disablePod(0);
+        restaking.disablePods(_podIds0());
 
         assertTrue(MockEigenPod(payable(pod)).restakingDisabled());
         assertEq(eigenPodManager.lastDisabledStaker(), address(restaking.podOwners(0)));
     }
 
-    function test_disablePod_onlyOperator() public {
-        vm.prank(address(0xDEAD));
+    function test_disablePods_batch() public {
+        restaking.createPod();
+        assertEq(restaking.getTotalPods(), 2);
+
+        uint256[] memory podIds = new uint256[](2);
+        podIds[0] = 0;
+        podIds[1] = 1;
+        restaking.disablePods(podIds);
+
+        assertTrue(MockEigenPod(payable(restaking.getPod(0))).restakingDisabled());
+        assertTrue(MockEigenPod(payable(restaking.getPod(1))).restakingDisabled());
+    }
+
+    function test_disablePods_onlyDefaultAdmin() public {
+        vm.prank(operator);
         vm.expectRevert();
-        restaking.disablePod(0);
+        restaking.disablePods(_podIds0());
     }
 
     function test_withdrawDisabledPodETH() public {
         address pod = restaking.getPod(0);
         address podOwner = address(restaking.podOwners(0));
-        vm.prank(operator);
-        restaking.disablePod(0);
+        restaking.disablePods(_podIds0());
 
         vm.prank(operator);
         restaking.withdrawDisabledPodETH(0);
@@ -119,8 +130,7 @@ contract RestakingDisableTest is Test {
     }
 
     function test_withdrawDisabledPodETH_onlyOperator() public {
-        vm.prank(operator);
-        restaking.disablePod(0);
+        restaking.disablePods(_podIds0());
 
         vm.prank(address(0xDEAD));
         vm.expectRevert();
@@ -128,8 +138,12 @@ contract RestakingDisableTest is Test {
     }
 
     function test_withdrawDisabledPodETH_revertWhenNotDisabled() public {
-        vm.prank(operator);
         vm.expectRevert("restaking not disabled");
         restaking.withdrawDisabledPodETH(0);
+    }
+
+    function _podIds0() internal pure returns (uint256[] memory podIds) {
+        podIds = new uint256[](1);
+        podIds[0] = 0;
     }
 }

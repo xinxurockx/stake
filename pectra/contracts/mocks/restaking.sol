@@ -179,12 +179,14 @@ contract Restaking is Initializable, AccessControlUpgradeable, ReentrancyGuardUp
     }
 
     /**
-     * @dev Permanently disables restaking for the pod.
-     * @param podId the pod id
+     * @dev Permanently disables restaking for the given pods.
+     * @param podIds the pod ids
      */
-    function disablePod(uint256 podId) external onlyRole(OPERATOR_ROLE) {
-        IPodOwner podOwner = podOwners[podId];
-        podOwner.execute(eigenPodManager, abi.encodeWithSelector(IEigenPodManager.disablePod.selector));
+    function disablePods(uint256[] calldata podIds) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        for (uint256 i = 0; i < podIds.length; i++) {
+            IPodOwner podOwner = podOwners[podIds[i]];
+            podOwner.execute(eigenPodManager, abi.encodeWithSelector(IEigenPodManager.disablePod.selector));
+        }
     }
 
     /**
@@ -195,9 +197,7 @@ contract Restaking is Initializable, AccessControlUpgradeable, ReentrancyGuardUp
         IPodOwner podOwner = podOwners[podId];
         address pod = address(IEigenPodManager(eigenPodManager).getPod(address(podOwner)));
 
-        podOwner.execute(
-            pod, abi.encodeWithSelector(IEigenPod.withdrawDisabledPodETH.selector, address(podOwner))
-        );
+        podOwner.execute(pod, abi.encodeWithSelector(IEigenPod.withdrawDisabledPodETH.selector, address(podOwner)));
     }
 
     /**

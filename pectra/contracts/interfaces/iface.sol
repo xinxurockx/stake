@@ -50,7 +50,7 @@ interface IRestaking {
     function getPod(uint256 i) external view returns (address);
     function getTotalPods() external view returns (uint256);
     function requestWithdrawal(uint256 podId, IEigenPodTypes.WithdrawalRequest[] calldata requests) external payable;
-    function disablePod(uint256 podId) external;
+    function disablePods(uint256[] calldata podIds) external;
     function withdrawDisabledPodETH(uint256 podId) external;
 }
 

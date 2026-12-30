@@ -13,7 +13,7 @@ import {IEigenPodManager} from "@eigenlayer/contracts/interfaces/IEigenPodManage
 import {IStrategy} from "@eigenlayer/contracts/interfaces/IStrategy.sol";
 
 /// Mainnet fork test for the legacy (src) Restaking contract:
-/// EigenLayer v1.14.1 upgrade -> Restaking proxy upgrade -> disablePod(0) -> withdrawDisabledPodETH(0).
+/// EigenLayer v1.14.1 upgrade -> Restaking proxy upgrade -> disablePods([0]) -> withdrawDisabledPodETH(0).
 ///
 /// Pod 0 is the original EigenPod whose pod owner is the legacy Restaking contract itself.
 /// At FORK_BLOCK the EigenLayer upgrade is still queued in the timelock, so the test warps to the
@@ -73,11 +73,11 @@ contract LegacyMainnetDisableForkTest is Test {
         initialQueuedRoots = dm.getQueuedWithdrawalRoots(podOwner).length;
     }
 
-    function test_mainnet_legacy_pod0_eigenUpgrade_restakingUpgrade_disablePod_withdraw() public {
+    function test_mainnet_legacy_pod0_eigenUpgrade_restakingUpgrade_disablePods_withdraw() public {
         _executeEigenUpgrade();
         _upgradeRestakingAndGrantOperator();
         _queueAllBeaconChainShares();
-        _disablePodAfterDelay();
+        _disablePodsAfterDelay();
         _withdrawDisabledPodAndSweep();
     }
 
@@ -108,17 +108,21 @@ contract LegacyMainnetDisableForkTest is Test {
         assertGt(epm.podOwnerDepositShares(podOwner), 0);
         assertEq(dm.getQueuedWithdrawalRoots(podOwner).length, initialQueuedRoots);
 
-        // The test contract gets the OPERATOR_ROLE from the current admin (the mainnet multisig).
+        // The test contract gets both roles from the current admin (the mainnet multisig):
+        // disablePods requires DEFAULT_ADMIN_ROLE while the other EigenLayer wrappers use OPERATOR_ROLE.
         bytes32 operatorRole = restaking.OPERATOR_ROLE();
-        vm.prank(ADMIN);
+        bytes32 adminRole = restaking.DEFAULT_ADMIN_ROLE();
+        vm.startPrank(ADMIN);
         restaking.grantRole(operatorRole, address(this));
+        restaking.grantRole(adminRole, address(this));
+        vm.stopPrank();
     }
 
     /// @dev Queue every remaining beacon-chain ETH share as the staker (podOwner), then pass the delay.
     function _queueAllBeaconChainShares() internal {
-        // disablePod must revert while the staker still has EigenLayer deposit shares.
+        // disablePods must revert while the staker still has EigenLayer deposit shares.
         vm.expectRevert();
-        restaking.disablePod(0);
+        restaking.disablePods(_podIds0());
 
         {
             IStrategy[] memory strategies = new IStrategy[](1);
@@ -138,18 +142,18 @@ contract LegacyMainnetDisableForkTest is Test {
         assertEq(epm.podOwnerDepositShares(podOwner), 0, "deposit shares not cleared");
         assertEq(dm.getQueuedWithdrawalRoots(podOwner).length, initialQueuedRoots + 1, "withdrawal not queued");
 
-        // Some queued beacon-chain withdrawals are still slashable -> disablePod reverts.
+        // Some queued beacon-chain withdrawals are still slashable -> disablePods reverts.
         vm.expectRevert();
-        restaking.disablePod(0);
+        restaking.disablePods(_podIds0());
 
         uint256 readyBlock = block.number + uint256(dm.minWithdrawalDelayBlocks());
         vm.roll(readyBlock + 1);
         vm.warp(block.timestamp + uint256(dm.minWithdrawalDelayBlocks()) * 12 + 1);
     }
 
-    /// @dev Call disablePod after the delay; EigenLayer clears all queued beacon-chain withdrawals.
-    function _disablePodAfterDelay() internal {
-        restaking.disablePod(0);
+    /// @dev Call disablePods after the delay; EigenLayer clears all queued beacon-chain withdrawals.
+    function _disablePodsAfterDelay() internal {
+        restaking.disablePods(_podIds0());
         assertTrue(IEigenPod(pod).restakingDisabled(), "pod not disabled");
         assertEq(dm.getQueuedWithdrawalRoots(podOwner).length, 0, "queued withdrawals not cleared");
         assertEq(epm.podOwnerDepositShares(podOwner), 0);
@@ -177,6 +181,11 @@ contract LegacyMainnetDisableForkTest is Test {
             "update sweep accounting mismatch"
         );
         assertGe(STAKING.balance - stakingBalanceBefore, podBalanceBefore, "staking did not receive pod eth");
+    }
+
+    function _podIds0() internal pure returns (uint256[] memory podIds) {
+        podIds = new uint256[](1);
+        podIds[0] = 0;
     }
 }
 
